@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>San's very skibidi website</title>
+  <style>
+    :root{
+      --red1:#ff2b2b; --red2:#b30000; --bg1:#0d0d0f; --bg2:#18181c; --card:#1f1f25; --muted:#999;
+      --radius:16px; --shadow:0 10px 40px rgba(0,0,0,.45);
+    }
+    *{box-sizing:border-box} body{margin:0; min-height:100vh; display:flex; flex-direction:column; color:#fff;
+      font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif; background:linear-gradient(-45deg,#0a0a0a,#141414,#0f0f14,#1a1a1f);
+      background-size:400% 400%; animation:bg 14s ease infinite}
+    @keyframes bg{0%{background-position:0 50%}50%{background-position:100% 50%}100%{background-position:0 50%}}
+    #app{flex:1; display:flex; align-items:center; justify-content:center; padding:24px}
+    footer{background:linear-gradient(90deg,var(--red1),var(--red2)); text-align:center; padding:12px 10px; font-weight:600}
+
+    /* -------- Modal (Auth + generic confirm/edit) -------- */
+    .modal{
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:60;
+      background:rgba(0,0,0,.45); animation:fadeIn .25s ease
+    }
+    .modal-card{
+      width:min(92vw,380px); background:var(--card); border-radius:20px; box-shadow:var(--shadow);
+      padding:22px; transform:translateY(8px) scale(.98); animation:pop .25s ease forwards
+    }
+    .modal-title{font-size:20px; font-weight:700; margin-bottom:10px}
+    .modal-actions{display:flex; gap:10px; justify-content:flex-end; margin-top:16px}
+    .muted{color:var(--muted); font-size:14px}
+    @keyframes fadeIn{from{opacity:0}to{opacity:1}} @keyframes pop{to{transform:none}}
+
+    input[type=text],input[type=password]{width:100%; padding:12px 14px; border:none; border-radius:12px; background:#2a2a31; color:#fff; margin-top:8px}
+    .btn{border:none; border-radius:12px; padding:10px 14px; font-weight:700; cursor:pointer}
+    .btn-primary{background:linear-gradient(90deg,var(--red1),#9b2bff,#3b5bff); background-size:200% 100%; color:#fff; transition:.3s}
+    .btn-primary:hover{background-position:100% 0; transform:translateY(-1px)}
+    .btn-ghost{background:#2b2b33; color:#fff}
+    .btn-danger{background:linear-gradient(90deg,#ff3a3a,#c30000); color:#fff}
+    .link{color:#fff;text-decoration:none;border-bottom:1px dashed #444}
+    .fade-swap{animation:fadeSwap .35s ease}
+    @keyframes fadeSwap{from{opacity:.15; transform:translateY(6px)}to{opacity:1; transform:none}}
+
+    /* -------- User Dashboard -------- */
+    .u-wrap{width:100%; max-width:900px; display:grid; gap:26px; grid-template-columns:1fr}
+    .u-card{background:var(--card); border-radius:24px; box-shadow:var(--shadow); padding:24px; position:relative; text-align:center}
+    .delete-me{position:absolute; top:12px; left:12px}
+    .pfp-wrap{width:150px; height:150px; margin:16px auto 6px; position:relative}
+    .pfp{width:100%; height:100%; object-fit:cover; border-radius:20px; border:3px solid #3a3a44}
+    .pfp-hover{position:absolute; inset:0; border-radius:20px; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; opacity:0; transition:.25s}
+    .pfp-wrap:hover .pfp-hover{opacity:1}
+
+    /* -------- Owner Dashboard -------- */
+    .owner-grid{width:100%; display:grid; grid-template-columns: 1fr 360px; gap:24px; align-items:start}
+    .owner-panel{background:var(--card); border-radius:24px; box-shadow:var(--shadow); padding:24px}
+    .users-pane{background:#202028; border-radius:24px; box-shadow:var(--shadow); padding:16px; height:70vh; overflow:auto}
+    .user-row{display:grid; grid-template-columns:52px 1fr auto; align-items:center; gap:10px; background:#262632; border-radius:16px; padding:8px; margin:10px 0; position:relative}
+    .user-row img{width:52px; height:52px; object-fit:cover; border-radius:12px; border:2px solid #3a3a44}
+    .user-meta{display:flex; flex-direction:column}
+    .user-name{font-weight:700}
+    .user-controls{display:flex; gap:8px}
+    .hover-controls{position:absolute; inset:0; background:rgba(0,0,0,.5); border-radius:16px; display:flex; align-items:center; justify-content:center; gap:10px; opacity:0; transition:.2s}
+    .user-row:hover .hover-controls{opacity:1}
+
+    /* -------- Toasts -------- */
+    .toasts{position:fixed; bottom:18px; right:18px; display:flex; flex-direction:column; gap:10px; z-index:80}
+    .toast{background:#1d1d22; border-left:4px solid var(--red1); padding:12px 14px; border-radius:12px; box-shadow:var(--shadow); opacity:0; transform:translateY(8px); animation:toastIn .25s ease forwards}
+    @keyframes toastIn{to{opacity:1; transform:none}}
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="toasts" id="toasts"></div>
+  <footer>© copyright san</footer>
+
+  <script>
+    /* ================== Data & Helpers ================== */
+    const el = sel => document.querySelector(sel);
+    const app = el('#app');
+    const TOASTS = el('#toasts');
+    const OWNER = { username:'Sanny', password:'iloveball', pfp:'' };
+
+    const readUsers = () => JSON.parse(localStorage.getItem('users') || '[]');
+    const writeUsers = (arr) => localStorage.setItem('users', JSON.stringify(arr));
+    const readMe = () => JSON.parse(localStorage.getItem('currentUser') || 'null');
+    const writeMe = (me) => localStorage.setItem('currentUser', JSON.stringify(me));
+
+    function toast(msg){
+      const t = document.createElement('div');
+      t.className = 'toast';
+      t.textContent = msg;
+      TOASTS.appendChild(t);
+      setTimeout(() => t.remove(), 2600);
+    }
+
+    /* cross-tab live updates */
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'users' || e.key === 'currentUser') {
+        if (currentUserIsOwner()) renderOwner();
+      }
+    });
+
+    let users = readUsers();
+    let currentUser = readMe();
+
+    const saveAll = () => { writeUsers(users); writeMe(currentUser); };
+
+    const currentUserIsOwner = () => currentUser && currentUser.username === OWNER.username && currentUser.password === OWNER.password;
+
+    /* ================== Auth Modal ================== */
+    let authMode = 'login';
+    function showAuth(){
+      app.innerHTML = '';  // page behind stays visible
+      const modal = document.createElement('div');
+      modal.className = 'modal';
+      modal.innerHTML = `
+        <div class="modal-card fade-swap" id="authCard">
+          <div class="modal-title" id="authTitle">${authMode==='login'?'Login':'Sign Up'}</div>
+          <div class="muted">Welcome to San Portal</div>
+          <input id="authUser" type="text" placeholder="Username" />
+          <input id="authPass" type="password" placeholder="Password" />
+          <div class="modal-actions">
+            <button class="btn btn-ghost" id="switchBtn">${authMode==='login'?'Sign Up':'Login'}</button>
+            <button class="btn btn-primary" id="goBtn">${authMode==='login'?'Login':'Create'}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+
+      el('#switchBtn').onclick = () => { authMode = authMode==='login'?'signup':'login'; el('#authTitle').textContent = authMode==='login'?'Login':'Sign Up'; el('#authCard').classList.add('fade-swap'); setTimeout(()=>el('#authCard').classList.remove('fade-swap'), 360); el('#switchBtn').textContent = authMode==='login'?'Sign Up':'Login'; el('#goBtn').textContent = authMode==='login'?'Login':'Create'; };
+      el('#goBtn').onclick = () => {
+        const u = el('#authUser').value.trim(); const p = el('#authPass').value;
+        if(!u || !p){ toast('Please fill all fields'); return; }
+
+        /* Owner path */
+        if(u===OWNER.username && p===OWNER.password){
+          currentUser = { ...OWNER };
+          writeMe(currentUser);
+          toast('Owner logged in');
+          modal.remove();
+          renderOwner();
+          return;
+        }
+        users = readUsers();
+        if(authMode==='signup'){
+          if(users.find(x=>x.username===u)){ toast('That username is taken'); return; }
+          const user = { username:u, password:p, pfp:'' };
+          users.push(user); writeUsers(users);
+          currentUser = user; writeMe(currentUser);
+          toast('Account created');
+          modal.remove();
+          renderUser();
+        } else {
+          const user = users.find(x=>x.username===u && x.password===p);
+          if(!user){ toast('Invalid credentials'); return; }
+          currentUser = user; writeMe(currentUser);
+          toast('Welcome back');
+          modal.remove();
+          renderUser();
+        }
+      };
+    }
+
+    /* ================== Generic Modals (custom confirm & edit) ================== */
+    function confirmModal({title, body, confirmText='Confirm', onConfirm}){
+      const m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = `
+        <div class="modal-card">
+          <div class="modal-title">${title}</div>
+          <div class="muted">${body||''}</div>
+          <div class="modal-actions">
+            <button class="btn btn-ghost" id="cCancel">Cancel</button>
+            <button class="btn btn-danger" id="cOk">${confirmText}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(m);
+      el('#cCancel').onclick = ()=> m.remove();
+      el('#cOk').onclick = ()=>{ onConfirm?.(); m.remove(); };
+    }
+
+    function passwordModal({title, onSave}){
+      const m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = `
+        <div class="modal-card">
+          <div class="modal-title">${title}</div>
+          <input id="newPw" type="password" placeholder="New password"/>
+          <div class="modal-actions">
+            <button class="btn btn-ghost" id="pCancel">Cancel</button>
+            <button class="btn btn-primary" id="pSave">Save</button>
+          </div>
+        </div>`;
+      document.body.appendChild(m);
+      el('#pCancel').onclick = ()=> m.remove();
+      el('#pSave').onclick = ()=>{ const v = el('#newPw').value; if(!v){toast('Enter a password');return;} onSave?.(v); m.remove(); toast('Password updated'); };
+    }
+
+    function passwordConfirmModal({title, onConfirm}){
+      const m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = `
+        <div class="modal-card">
+          <div class="modal-title">${title}</div>
+          <input id="pwConfirm" type="password" placeholder="Type your password to confirm"/>
+          <div class="modal-actions">
+            <button class="btn btn-ghost" id="pcCancel">Cancel</button>
+            <button class="btn btn-danger" id="pcOk">Delete</button>
+          </div>
+        </div>`;
+      document.body.appendChild(m);
+      el('#pcCancel').onclick = ()=> m.remove();
+      el('#pcOk').onclick = ()=>{ const v = el('#pwConfirm').value; if(v!==currentUser.password){ toast('Password incorrect'); return; } onConfirm?.(); m.remove(); };
+    }
+
+    /* ================== User Dashboard ================== */
+    function renderUser(){
+      app.innerHTML = `
+        <div class="u-wrap">
+          <div class="u-card">
+            <button class="btn btn-danger delete-me" id="delMe">Delete Account!</button>
+            <h2>Welcome, ${currentUser.username}</h2>
+            <div class="pfp-wrap">
+              <img class="pfp" id="myPfp" src="${currentUser.pfp || 'https://placehold.co/150x150'}" alt="pfp"/>
+              <div class="pfp-hover"><button class="btn btn-primary" id="myPfpBtn">Change PFP</button></div>
+            </div>
+            <div style="margin-top:10px">
+              <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+            </div>
+          </div>
+        </div>`;
+
+      el('#logoutBtn').onclick = () => { currentUser=null; writeMe(null); toast('Logged out'); showAuth(); };
+      el('#myPfpBtn').onclick = () => pickImage((data)=>{
+        currentUser.pfp = data; users = readUsers().map(u=>u.username===currentUser.username? currentUser : u); saveAll();
+        el('#myPfp').src = data; toast('Profile picture updated');
+      });
+      el('#delMe').onclick = () => passwordConfirmModal({
+        title:'Delete your account?',
+        onConfirm: () => {
+          users = readUsers().filter(u=>u.username!==currentUser.username); writeUsers(users);
+          currentUser=null; writeMe(null); toast('Account deleted'); showAuth();
+        }
+      });
+    }
+
+    /* ================== Owner Dashboard (live, right list) ================== */
+    let ownerRenderCache = '';  // to avoid unnecessary reflow
+    let ownerTimer = null;
+
+    function renderOwner(){
+      app.innerHTML = `
+        <div class="owner-grid">
+          <div class="owner-panel">
+            <h2>👑 Owner Controls</h2>
+            <div class="muted">You can change user PFPs, edit passwords, and delete accounts. Updates are live.</div>
+            <div style="margin-top:16px">
+              <button class="btn btn-ghost" id="ownerLogout">Log out</button>
+            </div>
+          </div>
+
+          <div class="users-pane">
+            <h3 style="margin:0 0 8px 4px;">All Users</h3>
+            <div id="usersList"></div>
+          </div>
+        </div>`;
+
+      el('#ownerLogout').onclick = () => { currentUser=null; writeMe(null); toast('Owner logged out'); showAuth(); stopOwnerLive(); };
+
+      // start live refresh
+      startOwnerLive();
+      drawUsersList(true);
+    }
+
+    function startOwnerLive(){
+      stopOwnerLive();
+      ownerTimer = setInterval(drawUsersList, 1000);
+    }
+    function stopOwnerLive(){
+      if(ownerTimer){ clearInterval(ownerTimer); ownerTimer=null; }
+    }
+
+    function drawUsersList(force=false){
+      users = readUsers();
+      const snapshot = JSON.stringify(users);
+      if(!force && snapshot===ownerRenderCache) return; // no change
+      ownerRenderCache = snapshot;
+
+      const list = el('#usersList'); if(!list) return;
+      list.innerHTML = '';
+      users.forEach((u, idx) => {
+        const row = document.createElement('div');
+        row.className = 'user-row';
+        row.innerHTML = `
+          <img src="${u.pfp || 'https://placehold.co/80x80'}" alt="">
+          <div class="user-meta">
+            <div class="user-name">${u.username}</div>
+            <div class="muted">password: ••••••</div>
+          </div>
+<div class="hover-controls">
+  <button class="btn btn-primary" data-pfp>Change PFP</button>
+  <button class="btn btn-ghost" data-pass>Edit Password</button>
+  <button class="btn btn-danger" data-del>Delete</button>
+</div>
+
+        `;
+        // controls
+        row.querySelector('[data-pfp]').onclick = () => pickImage((data)=>{
+          const arr = readUsers(); arr[idx].pfp = data; writeUsers(arr); toast(`PFP updated for ${u.username}`);
+          drawUsersList(true);
+        });
+        row.querySelector('[data-pass]').onclick = () => passwordModal({
+          title:`Set new password for ${u.username}`,
+          onSave:(pw)=>{
+            const arr = readUsers(); arr[idx].password = pw; writeUsers(arr);
+            toast(`Password changed for ${u.username}`); drawUsersList(true);
+          }
+        });
+        row.querySelector('[data-del]').onclick = () => confirmModal({
+          title:`Delete ${u.username}?`,
+          body:`This will permanently remove their account.`,
+          confirmText:'Delete',
+          onConfirm:()=>{
+            const arr = readUsers(); arr.splice(idx,1); writeUsers(arr);
+            toast(`Deleted ${u.username}`); drawUsersList(true);
+          }
+        });
+        list.appendChild(row);
+      });
+    }
+
+    /* ================== Utils ================== */
+    function pickImage(cb){
+      const input = document.createElement('input');
+      input.type='file'; input.accept='image/*,image/gif';
+      input.onchange = e=>{
+        const f = e.target.files?.[0]; if(!f) return;
+        const r = new FileReader(); r.onload = ()=> cb(r.result); r.readAsDataURL(f);
+      };
+      input.click();
+    }
+
+    /* ================== Boot ================== */
+    if(currentUser){
+      if(currentUserIsOwner()) renderOwner(); else renderUser();
+    } else {
+      showAuth();
+    }
+  </script>
+</body>
+</html>
